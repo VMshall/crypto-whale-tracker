@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crypto Whale Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+  <header class="border-b border-gray-800 px-6 py-4">
+    <div class="max-w-5xl mx-auto flex items-center gap-3">
+      <span class="text-xl">🐋</span>
+      <h1 class="text-xl font-semibold">Crypto Whale Tracker</h1>
+      <span class="text-xs text-gray-500 ml-auto">powered by Claude</span>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-6 py-8 space-y-6">
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 space-y-4">
+      <div class="flex gap-3">
+        <input id="tokenContext" type="text" placeholder="Token/context (e.g. ETH — Ethereum, upcoming merge upgrade)" class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500">
+        <button onclick="addRow()" class="bg-gray-700 hover:bg-gray-600 text-white text-sm px-4 rounded-lg">+ Add Tx</button>
+        <button onclick="analyze()" class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-sm px-5 rounded-lg">Analyze</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-gray-500 border-b border-gray-800">
+              <th class="text-left py-2 pr-2">From</th>
+              <th class="text-left py-2 pr-2">To</th>
+              <th class="text-left py-2 pr-2">Token</th>
+              <th class="text-left py-2 pr-2">Value (USD)</th>
+              <th class="text-left py-2 pr-2">Type</th>
+              <th class="py-2"></th>
+            </tr>
+          </thead>
+          <tbody id="txTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="loading" class="hidden text-center py-8 text-gray-400">
+      <div class="inline-block animate-spin rounded-full h-7 w-7 border-2 border-cyan-400 border-t-transparent mb-2"></div>
+      <p class="text-sm">Interpreting whale activity…</p>
+    </div>
+
+    <div id="result" class="hidden space-y-4"></div>
+  </main>
+
+  <script>
+    const API = '';
+    let rows = [
+      { from_address: '0xabc...whale1', to_address: 'Binance Hot Wallet', token: 'ETH', value_usd: 18500000, tx_type: 'exchange_deposit', timestamp: '2024-01-15T14:23:00Z' },
+      { from_address: '0xdef...whale2', to_address: '0xabc...whale1', token: 'ETH', value_usd: 12000000, tx_type: 'wallet_transfer', timestamp: '2024-01-15T13:45:00Z' },
+      { from_address: 'Coinbase', to_address: '0xghi...whale3', token: 'ETH', value_usd: 9200000, tx_type: 'exchange_withdrawal', timestamp: '2024-01-15T12:10:00Z' },
+    ];
+
+    function renderTable() {
+      document.getElementById('txTable').innerHTML = rows.map((r, i) => `
+        <tr class="border-b border-gray-800/50">
+          <td class="py-1.5 pr-2"><input value="${r.from_address}" onchange="rows[${i}].from_address=this.value" class="bg-gray-800 rounded px-2 py-1 w-32 font-mono text-xs focus:outline-none focus:border-cyan-500 border border-transparent"></td>
+          <td class="py-1.5 pr-2"><input value="${r.to_address}" onchange="rows[${i}].to_address=this.value" class="bg-gray-800 rounded px-2 py-1 w-32 font-mono text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2"><input value="${r.token}" onchange="rows[${i}].token=this.value" class="bg-gray-800 rounded px-2 py-1 w-16 font-mono text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2"><input type="number" value="${r.value_usd}" onchange="rows[${i}].value_usd=parseFloat(this.value)" class="bg-gray-800 rounded px-2 py-1 w-28 text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2">
+            <select onchange="rows[${i}].tx_type=this.value" class="bg-gray-800 rounded px-2 py-1 text-xs focus:outline-none border border-transparent">
+              ${['exchange_deposit','exchange_withdrawal','wallet_transfer','contract_interaction','defi_protocol'].map(t => `<option ${r.tx_type===t?'selected':''}>${t}</option>`).join('')}
+            </select>
+          </td>
+          <td class="py-1.5"><button onclick="rows.splice(${i},1);renderTable()" class="text-gray-600 hover:text-red-400 text-xs">✕</button></td>
+        </tr>`).join('');
+    }
+
+    function addRow() {
+      rows.push({ from_address: '', to_address: '', token: 'ETH', value_usd: 0, tx_type: 'wallet_transfer', timestamp: '' });
+      renderTable();
+    }
+
+    async function analyze() {
+      document.getElementById('loading').classList.remove('hidden');
+      document.getElementById('result').classList.add('hidden');
+      try {
+        const res = await fetch(`${API}/analyze`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ transactions: rows, token_context: document.getElementById('tokenContext').value })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail);
+        const sigColors = { bullish: 'bg-emerald-900/50 border-emerald-700', bearish: 'bg-red-900/50 border-red-700', neutral: 'bg-gray-800 border-gray-700' };
+        const sigText = { bullish: 'text-emerald-400', bearish: 'text-red-400', neutral: 'text-gray-400' };
+        document.getElementById('result').innerHTML = `
+          <div class="border rounded-xl p-5 ${sigColors[d.signal] || sigColors.neutral}">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="text-2xl font-bold ${sigText[d.signal]}">${d.signal.toUpperCase()}</span>
+              <span class="text-xs bg-gray-700 text-gray-300 px-2 py-0.5 rounded">${d.confidence} confidence</span>
+              <span class="text-xs text-gray-500 ml-auto">${d.pattern}</span>
+            </div>
+            <p class="text-sm text-gray-300 leading-relaxed mb-3">${d.market_interpretation}</p>
+            <div class="text-xs text-gray-500">Time horizon: ${d.time_horizon}</div>
+          </div>
+          <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <h4 class="text-xs font-semibold text-cyan-400 uppercase tracking-wider mb-3">Key Observations</h4>
+            <div class="space-y-2">${(d.key_observations||[]).map(o => `<div class="bg-gray-800/50 rounded-lg p-3"><div class="text-sm font-medium">${o.observation}</div><div class="text-xs text-gray-500">${o.significance}</div></div>`).join('')}</div>
+          </div>
+          ${d.risk_factors?.length ? `<div class="bg-gray-900 border border-gray-800 rounded-xl p-4"><h4 class="text-xs font-semibold text-yellow-400 uppercase tracking-wider mb-2">Risk Factors</h4><ul class="space-y-1">${d.risk_factors.map(r => `<li class="text-sm text-gray-300 flex gap-2"><span class="text-yellow-600">⚠</span>${r}</li>`).join('')}</ul></div>` : ''}
+        `;
+        document.getElementById('result').classList.remove('hidden');
+      } catch(e) { alert('Error: '+e.message); }
+      finally { document.getElementById('loading').classList.add('hidden'); }
+    }
+
+    renderTable();
+  </script>
+</body>
+</html>
